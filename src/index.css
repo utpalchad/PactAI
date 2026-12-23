@@ -1961,6 +1961,20 @@ html { scroll-padding-top: 90px; }
 .text-button:hover svg { transform: translateX(-2px); }
 .vendor-option { transition: transform .3s ease, box-shadow .3s ease, border-color .3s ease; }
 .vendor-option:hover { box-shadow: 0 14px 28px rgba(36,52,41,.1); }
+
+/* Keep the editorial mosaic alongside the opening brief on wide screens.
+   The catalogue makes the form substantially taller than the artwork; centring
+   the grid item against that full height previously left an empty right column
+   above the photography. */
+@media (min-width: 761px) {
+  .occasion-layout.stage-body { align-items: start; }
+  .occasion-layout.stage-body .occasion-art {
+    position: sticky;
+    top: 150px;
+    align-self: start;
+  }
+}
+
 @media (max-width: 1050px) {
   .occasion-group .occasion-cards { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .service-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
