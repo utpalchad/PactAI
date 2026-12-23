@@ -4,14 +4,101 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#FAF7F2" />
-    <meta name="description" content="PactAI orchestrates event vendors, negotiates the bundle, and coordinates a transparent PayPal payment workflow." />
+    <meta name="description" content="Plan an event, explore vendors and prepare AI-assisted offers with PactAI." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <title>PactAI — Moments, negotiated beautifully.</title>
+    <link rel="stylesheet" href="/src/landing.css">
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+
+    <div id="landing" hidden>
+<header class="wrap top">
+  <a class="word" href="./" aria-label="PactAI home">pact<span>ai.</span></a>
+  <nav id="links" aria-label="Main">
+    <a href="#explore">Explore</a><a href="#how">How it works</a><a href="/vendor">For vendors</a>
+  </nav>
+  <a class="login" href="?customer=login">Sign in</a>
+  <a class="pa-button pa-primary" href="?plan=1">Start planning ↗</a>
+  <button class="menu" aria-label="Menu" aria-controls="links" aria-expanded="false">☰</button>
+</header>
+<main>
+  <section class="hero">
+    <img fetchpriority="high" src="https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=2000&q=85" alt="">
+    <div class="wrap">
+      <h1>Plan the day.<br><em>Love the details.</em></h1>
+      <p>Find event professionals, compare prices and shape your first offer with AI.</p>
+      <a class="pa-button" href="?plan=1">Start planning <span aria-hidden="true">→</span></a>
+      <a class="tour" href="#demo">Try a negotiation</a>
+    </div>
+  </section>
+  <section class="wrap block" id="explore">
+    <h2>What are you celebrating?</h2>
+    <div class="photos" id="occasions"></div>
+  </section>
+  <section id="how" class="wrap block">
+    <h2>How it works</h2>
+    <div class="steps">
+      <article><h3>Compose</h3><p>Choose an occasion, add services and set a guest count and budget.</p></article>
+      <article><h3>Negotiate</h3><p>Compare listed prices. Sign in to draft an opening offer with AI, then adjust it before sending.</p></article>
+      <article><h3>Celebrate</h3><p>Send enquiries to your chosen vendors. Confirm dates, inclusions and final terms directly with them.</p></article>
+    </div>
+  </section>
+  <section class="wrap block" id="services">
+    <h2>Build your team</h2>
+    <div class="photos" id="collection"></div>
+  </section>
+  <section class="band" id="demo">
+    <div class="wrap block split">
+      <div><h2>What would<br>you offer?</h2>
+        <p>Try an illustrative AI negotiation. Adjust the discount to see how an opening message could sound.</p>
+        <p>Sample prices and scripted text. No AI request or vendor contact.</p>
+      </div>
+      <div class="pa-card"><div>
+        <h3>Dinner for 100</h3>
+        <p>Sample catering quote · ₹1,00,000</p>
+        <label for="discount">Target discount <output id="percent" for="discount"></output></label>
+        <input id="discount" type="range" min="0" max="20" value="10">
+        <div aria-live="polite"><strong id="amount"></strong><p id="message"></p></div>
+        <a class="pa-button pa-primary" href="?plan=1">Plan my event →</a>
+      </div></div>
+    </div>
+  </section>
+  <section class="wrap block trust" id="trust">
+    <h2>Before you book</h2>
+    <details open><summary>Who agrees to the price?</summary><p>You review the proposal before sending it. Vendors must respond and agree to the final terms. An enquiry does not reserve a date.</p></details>
+    <details><summary>What stays private?</summary><p>Customers see listed prices and proposals. Vendors’ minimum acceptable prices stay private.</p></details>
+    <details><summary>Does PactAI protect my payment?</summary><p>The ledger is a planning preview. PactAI does not collect funds, hold escrow or guarantee refunds. Confirm availability, payment terms and cancellation policies with each vendor before paying.</p></details>
+  </section>
+  <section class="wrap block split partners">
+    <img loading="lazy" alt="Tables prepared for an event" src="https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1000&q=85">
+    <div><h2>Bring your craft<br>to the occasion.</h2><p>Create a shop, publish your services and set a private minimum price for proposals.</p>
+    <a href="/vendor/register" class="pa-button pa-primary">Join as a vendor ↗</a></div>
+  </section>
+</main>
+<footer class="wrap">
+  <a class="word" href="./">pact<span>ai.</span></a>
+  <div><b>Planning</b><a href="#explore">Occasions</a><a href="#services">Services</a><a href="#demo">AI example</a></div>
+  <div><b>Customers</b><a href="?customer=login">Sign in</a><a href="?customer=register">Create account</a><a href="#trust">Booking information</a></div>
+  <div><b>Vendors</b><a href="/vendor">Overview</a><a href="/vendor/register">Register</a><a href="/vendor/login">Vendor sign in</a></div>
+</footer>
+    </div>
+    <script type="module">
+      const query = new URLSearchParams(location.search)
+      const customer = query.get('customer')
+      if (['login','register','forgot-password'].includes(customer)) {
+        history.replaceState({}, '', '/customer/' + customer + location.hash)
+      }
+      const home = location.pathname === (import.meta.env?.BASE_URL || '/') && !query.has('plan') && !query.has('vendor') && !query.has('code') && !location.hash.includes('access_token=')
+      if (home) {
+        document.querySelector('#landing').hidden = false
+        import('./src/landing.js')
+      } else {
+        document.querySelector('#landing').remove()
+        import('./src/main.jsx')
+      }
+    </script>
   </body>
 </html>

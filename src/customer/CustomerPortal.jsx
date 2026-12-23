@@ -44,7 +44,7 @@ export default function CustomerPortal() {
           password: form.password
         });
         if (error) throw error;
-        window.location.assign('/');
+        window.location.assign('/?plan=1');
       }
     } catch (error) {
       setMessage(error.message || 'Something went wrong. Please try again.');

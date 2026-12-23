@@ -416,10 +416,15 @@ export default function App() {
     });
     return () => { active = false; subscription.unsubscribe(); };
   }, []);
-  const [config, setConfig] = useState({
-    eventType: 'corporate', services: ['venue', 'catering', 'decor', 'photography', 'sound_lighting', 'entertainment', 'security', 'rentals'],
+  const [config, setConfig] = useState(() => {
+    const query = new URLSearchParams(location.search)
+    const occasion = EVENT_TYPES.find(item => item.id === query.get('occasion'))
+    const service = query.get('service')
+    return {
+    eventType: occasion?.id || 'corporate', services: Object.hasOwn(SERVICE_META, service) ? [service] : ['venue', 'catering', 'decor', 'photography', 'sound_lighting', 'entertainment', 'security', 'rentals'],
     guestCount: '300', city: 'New Delhi',
-    vision: 'Annual Tech Gala 2026 — a premium year-end technology celebration with keynote moments, dinner, live entertainment and an awards programme.', budget: '400000'
+    vision: occasion || service ? '' : 'Annual Tech Gala 2026 — a premium year-end technology celebration with keynote moments, dinner, live entertainment and an awards programme.', budget: '400000'
+    }
   });
   const [dates, setDates] = useState(initialDates);
   const [setupTime, setSetupTime] = useState('09:00');
