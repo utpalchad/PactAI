@@ -1,0 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap');
+
+:root {
+  --pa-ivory: #FAF7F0;
+  --pa-forest: #143326;
+  --pa-gold: #C59B27;
+  --pa-white: #FFFFFF;
+  --pa-sage: #DDE6DB;
+  --pa-ink: #202521;
+  --pa-muted: #516057;
+  --pa-border: #dce1dc;
+  --pa-outline: #78847b;
+  --pa-hover: #234d39;
+  --pa-pressed: #0c2419;
+  --pa-focus: #286344;
+  --pa-selected: var(--pa-sage);
+  --pa-disabled: #e9ece9;
+  --pa-error: #98271c;
+  --pa-success: #226443;
+  --pa-ui: Manrope, system-ui, sans-serif;
+  --pa-editorial: 'Playfair Display', Georgia, serif;
+  --pa-body: 500 1rem/1.55 var(--pa-ui);
+  --pa-label: 700 .875rem/1.45 var(--pa-ui);
+  --pa-heading: 600 clamp(1.5rem, 3vw, 2rem)/1.2 var(--pa-editorial);
+  --pa-display: 500 clamp(2.5rem, 6vw, 5rem)/1.08 var(--pa-editorial);
+  --pa-1: .25rem;
+  --pa-2: .5rem;
+  --pa-3: .75rem;
+  --pa-4: 1rem;
+  --pa-6: 1.5rem;
+  --pa-8: 2rem;
+  --pa-12: 3rem;
+  --pa-16: 4rem;
+  --pa-24: 6rem;
+  --pa-radius: 10px;
+  --pa-card-radius: 16px;
+  --pa-shadow: 0 3px 14px #1433260a;
+  --pa-elevation: 0 16px 48px #14332621;
+  --pa-fast: 160ms;
+  --pa-ease: cubic-bezier(.2,.7,.2,1);
+  --pa-tablet: 48rem;
+  --pa-desktop: 64rem;
+  --pa-wide: 90rem;
+}
