@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import CalendarPlanner from './components/CalendarPlanner.jsx';
 import EventComposer from './components/EventComposer.jsx';
+import VendorMarketplace, { matchesCity } from './components/VendorMarketplace.jsx';
 import BudgetGrid from './components/BudgetGrid.jsx';
 import { EVENT_TYPES, SERVICE_META, formatMoney } from './data/catalog.js';
 import { supabase } from './lib/supabase.js';
@@ -26,19 +27,6 @@ const SERVICE_SHORT = {
   photography: 'photography', makeup: 'makeup', mehendi: 'Mehendi',
   entertainment: 'DJ', cake: 'cake', planner: 'planner', fashion: 'fashion',
   sound_lighting: 'sound & lighting', security: 'security', rentals: 'rentals'
-};
-
-let demoSeedPromise = null;
-const ensureDemoSeeded = () => {
-  if (!supabase) return Promise.resolve(null);
-  if (!demoSeedPromise) {
-    demoSeedPromise = supabase.functions.invoke('demo-seed', { body: { action: 'seed' } })
-      .then(({ data, error }) => {
-        if (error) throw new Error(error.message || 'PactAI demo seed failed.');
-        return data;
-      });
-  }
-  return demoSeedPromise;
 };
 
 const initialDates = () => ({
@@ -94,7 +82,7 @@ function mapMarketplaceService(row) {
     id: row.id, serviceId: row.id, vendorId: row.vendor_id, service,
     serviceName: row.name, name: row.business_name || 'Event professional',
     city: row.city || '', tag: row.category || row.name,
-    image: row.cover_url || row.logo_url || '', rating: Number(row.rating || 0) || null, capacity: null,
+    image: row.cover_url || row.logo_url || '', imageKind: row.cover_url ? 'cover' : 'logo', rating: row.rating == null ? null : Number(row.rating), capacity: row.capacity ?? null, pricingUnit: row.pricing_unit || null,
     blurb: row.description || '', listedPrice: Number(row.price || 0),
     currencyCode: row.currency_code || 'INR', priceMinor: Number(row.price_minor || 0),
     availabilityDates: row.availability_dates || []
@@ -141,41 +129,6 @@ function VendorAvatar({ vendor, className = 'vendor-image' }) {
   if (failed) return <span className={className + ' avatar-fallback'} aria-label={vendor.name + ' initials'}>{initials(vendor.name)}</span>;
   return <img className={className} src={vendor.image} alt={vendor.name} loading="lazy"
     onError={() => setFailed(true)} />;
-}
-
-function Marketplace({ vendors, selected, onSelect, config, onBack, onContinue, marketplaceMessage, marketplaceLoading }) {
-  const chosenCount = config.services.filter(service => vendors.some(vendor => vendor.service === service && vendor.id === selected[service])).length;
-  return <div className="stage-body">
-    <Heading eyebrow="THE VENDOR CIRCLE · CURATED FOR YOUR BRIEF" title="Find your people."
-      detail={'A considered shortlist for your ' + config.eventType + ' in ' + config.city + '. Explore the collection, compare each partner and choose the right fit.'}
-      aside={<div className="soft-stat"><strong>{vendors.length}</strong><span>CURATED OPTIONS</span></div>} />
-    {marketplaceMessage && <div className="vp-message" role="status">{marketplaceMessage}</div>}
-    {marketplaceLoading && <div className="vp-message" role="status">Loading approved vendor services from Supabase…</div>}
-    <div className="marketplace-groups">
-      {config.services.map(service => {
-        const options = vendors.filter(vendor => vendor.service === service);
-        const Icon = ICONS[service] || Sparkles;
-        return <section className="market-section" key={service}>
-          <div className="market-section-title"><span className="service-icon"><Icon size={17} /></span><div><h3>{SERVICE_META[service]?.label || service}</h3><small>{options.length} matching partners</small></div><span className="market-chosen">{options.length ? 'SWIPE TO EXPLORE' : 'NO MATCHES'}</span></div>
-          <div className="vendor-options" aria-label={(SERVICE_META[service]?.label || service) + ' vendor collection'}>
-            {options.map((vendor, index) => {
-              const active = selected[service] === vendor.id;
-              return <motion.button key={vendor.id} type="button" className={'vendor-option ' + (active ? 'selected' : '')} whileHover={{ y: -5 }} whileTap={{ scale: .985 }} onClick={() => onSelect(service, vendor.id)}>
-                <VendorAvatar vendor={vendor} className="vendor-image" />
-                <span className="vendor-card-index">{String(index + 1).padStart(2, '0')} / {String(options.length).padStart(2, '0')}</span>
-                <span className="vendor-info"><strong>{vendor.name}</strong><small>{vendor.serviceName || vendor.tag || vendor.city}{vendor.city ? ' · ' + vendor.city : ''}</small><span className="vendor-rating">{vendor.rating ? <><Star size={11} fill="currentColor" /> {vendor.rating} <b>·</b></> : 'STARTING AT'} {formatMoney(vendor.listedPrice)}</span></span>
-                <span className="vendor-select">{active ? <CheckCircle2 size={18} /> : <Plus size={18} />}</span>
-              </motion.button>;
-            })}
-          </div>
-        </section>;
-      })}
-    </div>
-    <div className="stage-footer"><button className="text-button" onClick={onBack}><ArrowLeft size={15} /> Back to dates</button>
-      <span className="footer-note">{chosenCount} of {config.services.length} services selected</span>
-      <button className="button button-dark" disabled={chosenCount !== config.services.length} onClick={onContinue}>Enter negotiation <ArrowRight size={16} /></button>
-    </div>
-  </div>;
 }
 
 function NegotiationStage({ vendors, round, busy, target, setTarget, onTargetNegotiate, onHarder, onBack, onContinue, aiSummary, aiError, customer }) {
@@ -292,16 +245,6 @@ export default function App() {
     transitionTimers.current.forEach(timer => window.clearTimeout(timer));
   }, []);
 
-  // Supabase has no always-on Node process in this Vite Static Site.
-  // Seed once per browser runtime, and share the in-flight request with marketplace loading.
-  useEffect(() => {
-    let active = true;
-    ensureDemoSeeded()
-      .then(data => { if (active) console.info('PactAI demo seed:', data?.seeded || data); })
-      .catch(error => { if (active) console.warn('PactAI demo seed did not run:', error.message); });
-    return () => { active = false; };
-  }, []);
-
   useEffect(() => {
     if (!supabase) return undefined;
     let active = true;
@@ -327,6 +270,7 @@ export default function App() {
   const [customer, setCustomer] = useState(null);
   const [marketplaceMessage, setMarketplaceMessage] = useState('');
   const [marketplaceLoading, setMarketplaceLoading] = useState(false);
+  const [marketplaceError, setMarketplaceError] = useState(false);
   const [requestReference, setRequestReference] = useState('');
   const [requestMessage, setRequestMessage] = useState('');
   const [requestBusy, setRequestBusy] = useState(false);
@@ -367,50 +311,36 @@ export default function App() {
     .filter(Boolean), [vendors, selected, config.services]);
 
   const loadVendors = async () => {
+    if (marketplaceLoading) return;
     setMarketplaceLoading(true);
+    setMarketplaceError(false);
     setMarketplaceMessage('');
-    setVendors([]);
-    setSelected({});
-    if (!supabase) {
-      setMarketplaceMessage('The marketplace needs Supabase configuration. Check the Render environment variables.');
+    if (step !== 2) go(2);
+    try {
+      if (!supabase) throw new Error('The marketplace needs Supabase configuration. Check the Render environment variables.');
+      const { data, error } = await supabase.from('marketplace_services').select('*').order('created_at', { ascending: false });
+      if (error) throw error;
+      const mapped = (data || []).map(mapMarketplaceService).filter(vendor => vendor && config.services.includes(vendor.service));
+      const visible = [...mapped].sort((a,b) => Number(matchesCity(b, config.city)) - Number(matchesCity(a, config.city)));
+      setVendors(visible);
+      setSelected(current => Object.fromEntries(config.services.map(service => {
+        const options = visible.filter(vendor => vendor.service === service);
+        return [service, options.find(vendor => vendor.id === current[service])?.id || options[0]?.id || ''];
+      })));
+      setMarketplaceMessage(visible.length ? 'Showing approved, published services. Outside-city listings may require travel arrangements.' : 'No approved, published services match your selected categories yet.');
+      setRound(0);
+      setTarget('330000');
+      setNegotiationSummary('');
+      setNegotiationError('');
+      setCancelNotice('');
+      setRequestReference('');
+      setRequestMessage('');
+    } catch (error) {
+      setMarketplaceError(true);
+      setMarketplaceMessage(error.message || 'Could not load published services.');
+    } finally {
       setMarketplaceLoading(false);
-      go(2);
-      return;
     }
-    // Ensure the first-load seed finishes before the customer marketplace query.
-    try { await ensureDemoSeeded(); } catch (error) {
-      console.warn('Continuing with existing marketplace rows:', error.message);
-    }
-    const { data, error } = await supabase.from('marketplace_services').select('*').order('created_at', { ascending: false });
-    if (error) {
-      setMarketplaceMessage('Could not load live services: ' + error.message);
-      setMarketplaceLoading(false);
-      go(2);
-      return;
-    }
-    const mapped = (data || []).map(mapMarketplaceService).filter(vendor => vendor && config.services.includes(vendor.service));
-    const wantedCity = config.city.trim().toLowerCase();
-    const cityMatches = wantedCity ? mapped.filter(vendor => vendor.city.toLowerCase().includes(wantedCity) || wantedCity.includes(vendor.city.toLowerCase())) : mapped;
-    const visible = cityMatches.length ? cityMatches : mapped;
-    const nextSelected = {};
-    config.services.forEach(service => {
-      const first = visible.find(vendor => vendor.service === service);
-      if (first) nextSelected[service] = first.id;
-    });
-    setVendors(visible);
-    setSelected(nextSelected);
-    setMarketplaceMessage(visible.length
-      ? (cityMatches.length ? 'Showing approved, published services from Supabase.' : 'No services matched that city exactly. Other approved cities are shown with their listed locations.')
-      : 'No approved, published vendor services are available yet. Add a vendor service, publish the shop, and have an administrator approve the vendor in Supabase.');
-    setRound(0);
-    setTarget('330000');
-    setNegotiationSummary('');
-    setNegotiationError('');
-    setCancelNotice('');
-    setRequestReference('');
-    setRequestMessage('');
-    setMarketplaceLoading(false);
-    go(2);
   };
 
   const updateSelection = (service, id) => setSelected(current => ({ ...current, [service]: id }));
@@ -554,8 +484,8 @@ export default function App() {
   const total = chosen.reduce((amount, vendor) => amount + getPrice(vendor), 0);
   const initialDeposit = Math.round(total * .3);
 
-  return <div className={'app-shell' + (step <= 1 ? ' composer-shell' : '')}>
-    <header className="app-header"><Brand /><div className="header-meta"><span className="header-dot" /><Sparkles size={13} /> AUTONOMOUS EVENT COMMERCE <i>·</i> SUPABASE MARKETPLACE</div>{step <= 1 ? <nav className="composer-header-links" aria-label="Account navigation"><a href="/vendor">For vendors</a><a href="/customer/login">{customer ? 'Account' : 'Sign in'}</a></nav> : <a className="header-trust" href="/customer/login">{customer ? 'Customer account' : 'Customer sign in'}</a>}</header>
+  return <div className={'app-shell' + (step <= 2 ? ' composer-shell' : '')}>
+    <header className="app-header"><Brand /><div className="header-meta"><span className="header-dot" /><Sparkles size={13} /> AUTONOMOUS EVENT COMMERCE <i>·</i> SUPABASE MARKETPLACE</div>{step <= 2 ? <nav className="composer-header-links" aria-label="Account navigation"><a href="/vendor">For vendors</a><a href="/customer/login">{customer ? 'Account' : 'Sign in'}</a></nav> : <a className="header-trust" href="/customer/login">{customer ? 'Customer account' : 'Customer sign in'}</a>}</header>
     <Progress step={step} onStep={go} />
     <main className="app-main">
       <AnimatePresence mode="wait" initial={false}>
@@ -569,7 +499,7 @@ export default function App() {
         >
           {step === 0 && <EventComposer icons={ICONS} config={config} setConfig={setConfig} next={() => go(1)} />}
           {step === 1 && <CalendarPlanner dates={dates} onChange={setDates} setupTime={setupTime} onSetupTimeChange={setSetupTime} config={config} onBack={() => go(0)} onContinue={loadVendors} loading={marketplaceLoading} />}
-          {step === 2 && <Marketplace vendors={vendors} selected={selected} onSelect={updateSelection} config={config} onBack={() => go(1)} onContinue={startNegotiation} marketplaceMessage={marketplaceMessage} marketplaceLoading={marketplaceLoading} />}
+          {step === 2 && <VendorMarketplace dates={dates} icons={ICONS} onRetry={loadVendors} marketplaceError={marketplaceError} vendors={vendors} selected={selected} onSelect={updateSelection} config={config} onBack={() => go(1)} onContinue={startNegotiation} marketplaceMessage={marketplaceMessage} marketplaceLoading={marketplaceLoading} />}
           {step === 3 && <NegotiationStage vendors={chosen} round={round} busy={busy} target={target} setTarget={setTarget} onTargetNegotiate={() => runNegotiation(false)} onHarder={() => runNegotiation(true)} onBack={() => go(2)} onContinue={() => go(4)} aiSummary={negotiationSummary} aiError={negotiationError} customer={customer} />}
           {step === 4 && <LedgerStage vendors={chosen} dates={dates} status={status} onBack={() => go(3)} onCancelVendor={cancelVendor} cancelNotice={cancelNotice} onSendEnquiries={sendEnquiries} requestReference={requestReference} requestMessage={requestMessage} requestBusy={requestBusy} customer={customer} />}
         </motion.section>
