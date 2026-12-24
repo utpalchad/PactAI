@@ -1,180 +1,216 @@
-import React, { useMemo, useState } from 'react';
+﻿import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  addMonths, addDays, addHours, format, isBefore, startOfMonth, endOfMonth,
-  startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, startOfDay, parseISO
+  addMonths, addDays, differenceInCalendarDays, format, isBefore, isValid, startOfMonth,
+  endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, startOfDay, parseISO
 } from 'date-fns';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, LockKeyhole, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Info, MapPin, Users } from 'lucide-react';
+import { Button, IconButton, Input, Select } from './ui/index.jsx';
+import { EVENT_TYPES } from '../data/catalog.js';
 import BryntumEventTimeline from './BryntumEventTimeline.jsx';
+import './calendar-planner.css';
 
 const ROLES = [
-  { key: 'eventDate', label: 'Event day', detail: 'The day everyone gathers' },
-  { key: 'setupDate', label: 'Setup window', detail: 'Vendor access & installation' },
-  { key: 'depositDate', label: 'Deposit', detail: 'Initial funding checkpoint' },
-  { key: 'auditDate', label: 'Midway audit', detail: 'Progress sign-off' },
-  { key: 'releaseDate', label: 'Final release', detail: 'Completion milestone' }
+  { key: 'eventDate', label: 'Event day', detail: 'The celebration', kind: 'event', marker: 'Event' },
+  { key: 'setupDate', label: 'Setup', detail: 'Vendor access & installation', kind: 'setup', marker: 'Setup' },
+  { key: 'depositDate', label: 'Deposit', detail: 'Initial funding checkpoint', kind: 'payment', marker: '30%', percent: '30%' },
+  { key: 'auditDate', label: 'Midway audit', detail: 'Progress sign-off', kind: 'payment', marker: '40%', percent: '40%' },
+  { key: 'releaseDate', label: 'Final release', detail: 'Completion milestone', kind: 'payment', marker: '30%', percent: '30%' }
 ];
 
-const safeDate = value => value ? parseISO(`${value}T12:00:00`) : new Date();
+const dateOf = value => parseISO(`${value}T12:00:00`);
 const isoDate = date => format(date, 'yyyy-MM-dd');
+const validDate = value => Boolean(value && isValid(dateOf(value)));
+const displayDate = (value, pattern = 'EEE, d MMM yyyy') => validDate(value) ? format(dateOf(value), pattern) : 'Choose a date';
+const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value || '');
 
 function midpointDate(start, end) {
-  const midpoint = (safeDate(start).getTime() + safeDate(end).getTime()) / 2;
+  const midpoint = (dateOf(start).getTime() + dateOf(end).getTime()) / 2;
   return isoDate(new Date(midpoint));
 }
 
-export default function CalendarPlanner({ dates, onChange, setupTime, onSetupTimeChange }) {
-  const [activeRole, setActiveRole] = useState('eventDate');
-  const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(safeDate(dates.eventDate)));
+function scheduleIssues(dates, setupTime, today) {
+  if (ROLES.some(role => !validDate(dates[role.key]))) return ['Choose a date for each checkpoint.'];
+  const issues = [];
+  if (dates.eventDate < today) issues.push('Choose an event day that is today or later.');
+  if (dates.setupDate > dates.eventDate) issues.push('Setup must take place on or before the event day.');
+  if (dates.depositDate > dates.auditDate || dates.auditDate > dates.eventDate) issues.push('Keep the deposit, midway audit and event day in chronological order.');
+  if (dates.releaseDate < dates.eventDate) issues.push('Final release must take place on or after the event day.');
+  if (!validTime(setupTime)) issues.push('Enter a valid setup access time.');
+  return issues;
+}
+
+function availabilityFor(day) {
+  if (day.getDay() === 0 || day.getDay() === 6) return 'tight';
+  return day.getDate() % 4 === 0 ? 'limited' : 'open';
+}
+
+const AVAILABILITY = { open: 'Lower sample demand', limited: 'Moderate sample demand', tight: 'Higher sample demand' };
+
+function MilestoneList({ dates, setupTime, onChoose }) {
+  const sortedRoles = [...ROLES].sort((a, b) => dates[a.key].localeCompare(dates[b.key]));
+  return <ol className="schedule-milestones">
+    {sortedRoles.map(role => <li key={role.key} data-kind={role.kind}>
+      <span className="schedule-milestone-dot" aria-hidden="true" />
+      <button type="button" className="schedule-milestone" onClick={() => onChoose(role.key, true)} aria-label={`Edit ${role.label}, ${displayDate(dates[role.key])}`}>
+        <span><strong>{role.label}</strong><small>{role.key === 'setupDate' && validTime(setupTime) ? `${setupTime} · ${role.detail}` : role.detail}</small></span>
+        <span className="schedule-milestone-date"><time dateTime={dates[role.key]}>{displayDate(dates[role.key], 'd MMM yyyy')}</time>{role.percent && <b>{role.percent}</b>}</span>
+      </button>
+    </li>)}
+  </ol>;
+}
+
+export default function CalendarPlanner({ dates, onChange, setupTime, onSetupTimeChange, config, onBack, onContinue, loading }) {
   const today = startOfDay(new Date());
+  const todayKey = isoDate(today);
+  const [activeRole, setActiveRole] = useState('eventDate');
+  const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(validDate(dates.eventDate) ? dateOf(dates.eventDate) : today));
+  const [focusedDate, setFocusedDate] = useState(dates.eventDate >= todayKey ? dates.eventDate : todayKey);
+  const [expanded, setExpanded] = useState(false);
+  const calendarRef = useRef(null);
+  const pendingFocus = useRef(null);
+  const active = ROLES.find(role => role.key === activeRole);
+  const occasion = EVENT_TYPES.find(event => event.id === config.eventType)?.label || 'Your event';
+  const allDatesSet = ROLES.every(role => validDate(dates[role.key]));
+  const issues = scheduleIssues(dates, setupTime, todayKey);
+  const duration = allDatesSet && dates.setupDate <= dates.eventDate ? differenceInCalendarDays(dateOf(dates.eventDate), dateOf(dates.setupDate)) + 1 : null;
+  const days = useMemo(() => eachDayOfInterval({
+    start: startOfWeek(startOfMonth(visibleMonth), { weekStartsOn: 1 }),
+    end: endOfWeek(endOfMonth(visibleMonth), { weekStartsOn: 1 })
+  }), [visibleMonth]);
+  const tabbableDate = days.some(day => isoDate(day) === focusedDate && !isBefore(day, today)) ? focusedDate
+    : isoDate(days.find(day => isSameMonth(day, visibleMonth) && !isBefore(day, today)) || days.find(day => !isBefore(day, today)) || days[0]);
 
-  const days = useMemo(() => {
-    const start = startOfWeek(startOfMonth(visibleMonth), { weekStartsOn: 1 });
-    const end = endOfWeek(endOfMonth(visibleMonth), { weekStartsOn: 1 });
-    return eachDayOfInterval({ start, end });
-  }, [visibleMonth]);
+  useLayoutEffect(() => {
+    if (!pendingFocus.current) return;
+    calendarRef.current?.querySelector(`[data-date="${pendingFocus.current}"]`)?.focus();
+    pendingFocus.current = null;
+  }, [visibleMonth, focusedDate, activeRole]);
 
-  // All milestones can be edited independently. Only changing Event day
-  // automatically moves its three dependent dates.
-  const selectDay = day => {
+  function showDate(day, focus = false) {
+    const key = isoDate(day);
+    setVisibleMonth(startOfMonth(day));
+    setFocusedDate(key);
+    if (focus) pendingFocus.current = key;
+  }
+
+  function chooseRole(key, fromTimeline = false) {
+    setActiveRole(key);
+    showDate(validDate(dates[key]) ? dateOf(dates[key]) : today);
+    if (fromTimeline) {
+      calendarRef.current?.scrollIntoView({ block: 'start' });
+      const mobileSelector = calendarRef.current?.querySelector('.schedule-role-mobile select');
+      const control = mobileSelector?.offsetParent ? mobileSelector : calendarRef.current?.querySelector(`[data-role="${key}"]`);
+      control?.focus({ preventScroll: true });
+    }
+  }
+
+  function selectDay(day) {
     const selected = startOfDay(day);
     if (isBefore(selected, today)) return;
-
     const selectedDate = isoDate(selected);
     const nextDates = { ...dates, [activeRole]: selectedDate };
-
     if (activeRole === 'eventDate') {
       nextDates.setupDate = isoDate(addDays(selected, -1));
       nextDates.releaseDate = isoDate(addDays(selected, 1));
-      nextDates.auditDate = midpointDate(dates.depositDate, selectedDate);
+      if (validDate(dates.depositDate)) nextDates.auditDate = midpointDate(dates.depositDate, selectedDate);
     }
-
     onChange(nextDates);
+    if (!isSameMonth(day, visibleMonth)) showDate(day, true);
+    else setFocusedDate(selectedDate);
+  }
 
-    // Clicking a trailing/leading month date selects it and moves the calendar
-    // to that month, so every future date remains easy to browse.
-    if (!isSameMonth(day, visibleMonth)) setVisibleMonth(startOfMonth(day));
-  };
+  function moveMonth(amount) {
+    const month = addMonths(visibleMonth, amount);
+    showDate(isSameMonth(month, today) ? today : month);
+  }
 
-  const toSlot = (id, name, startDate, vendor) => ({
-    id,
-    name,
-    startDate,
-    endDate: format(addHours(new Date(startDate), 1), "yyyy-MM-dd'T'HH:mm:ss"),
-    vendor
-  });
+  function onDateKey(event, day) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      selectDay(day);
+      return;
+    }
+    const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+    let next;
+    if (event.key in offsets) next = addDays(day, offsets[event.key]);
+    else if (event.key === 'Home') next = startOfWeek(day, { weekStartsOn: 1 });
+    else if (event.key === 'End') next = endOfWeek(day, { weekStartsOn: 1 });
+    else if (event.key === 'PageUp') next = addMonths(day, event.shiftKey ? -12 : -1);
+    else if (event.key === 'PageDown') next = addMonths(day, event.shiftKey ? 12 : 1);
+    else return;
+    event.preventDefault();
+    showDate(isBefore(next, today) ? today : next, true);
+  }
 
-  const timeline = [
-    toSlot('deposit', 'Deposit · 30%', `${dates.depositDate}T10:00:00`, 'PactAI payment plan'),
-    toSlot('audit', 'Midway audit · 40%', `${dates.auditDate}T11:00:00`, 'Selected vendors'),
-    toSlot('setup', 'Vendor setup window', `${dates.setupDate}T${setupTime || '09:00'}:00`, 'Venue, decor & AV teams'),
-    toSlot('event', 'Annual Tech Gala 2026', `${dates.eventDate}T16:00:00`, 'All assigned vendors'),
-    toSlot('release', 'Final release · 30%', `${dates.releaseDate}T10:00:00`, 'PactAI payment plan')
-  ];
-
-  return <div className="calendar-layout">
-    <section className="panel calendar-panel">
-      <div className="panel-heading">
-        <div>
-          <span className="eyebrow">DATE ARCHITECTURE</span>
-          <h3 className="serif-heading">Choose the moments.</h3>
-          <p className="muted-copy">Select a milestone, then tap any today-or-later date. Select another milestone tab to adjust it independently.</p>
+  return <div className="schedule-page">
+    <div className="schedule-layout">
+      <div className="schedule-content">
+        <header className="schedule-intro">
+          <span className="schedule-kicker"><CalendarDays size={15} aria-hidden="true" /> Dates & milestones</span>
+          <h1>Make time for <em>the moments.</em></h1>
+          <p>Set your event day, plan the setup and keep every payment checkpoint in sight.</p>
+        </header>
+        <section className="schedule-card schedule-calendar" ref={calendarRef} aria-labelledby="schedule-calendar-title">
+          <div className="schedule-section-heading"><div><h2 id="schedule-calendar-title">Choose your dates</h2><p>Choose a milestone, then select its date in the calendar.</p></div><CalendarDays size={25} aria-hidden="true" /></div>
+          <div className="schedule-role-grid" role="group" aria-label="Milestone to edit">
+            {ROLES.map(role => <button key={role.key} type="button" data-role={role.key} data-kind={role.kind} className="schedule-role" aria-pressed={role.key === activeRole} onClick={() => chooseRole(role.key)}>
+              <span><i aria-hidden="true" />{role.label}{role.key === activeRole && <Check size={14} aria-hidden="true" />}</span>
+              <strong>{displayDate(dates[role.key], 'd MMM yyyy')}</strong><small>{role.percent ? `${role.percent} payment` : role.detail}</small>
+            </button>)}
+          </div>
+          <div className="schedule-role-mobile"><Select label="Milestone to edit" value={activeRole} onChange={event => chooseRole(event.target.value)}>{ROLES.map(role => <option key={role.key} value={role.key}>{role.label} - {displayDate(dates[role.key], 'd MMM yyyy')}</option>)}</Select></div>
+          <div className="schedule-month-bar">
+            <h3 aria-live="polite">{format(visibleMonth, 'MMMM yyyy')}</h3>
+            <div className="schedule-month-actions"><Button variant="secondary" className="schedule-today" onClick={() => showDate(today)}>Today</Button><IconButton label="Previous month" icon={ChevronLeft} onClick={() => moveMonth(-1)} /><IconButton label="Next month" icon={ChevronRight} onClick={() => moveMonth(1)} /></div>
+          </div>
+          <p className="schedule-active-role" aria-live="polite">Editing <strong>{active.label.toLowerCase()}</strong> · {activeRole === 'eventDate' ? 'Setup, audit and release follow this date.' : 'This checkpoint changes independently.'}</p>
+          <div className="schedule-weekdays" aria-hidden="true">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <span key={day}>{day}</span>)}</div>
+          <p id="schedule-keyboard-help" className="schedule-sr-only">Use the arrow keys to move between dates, Page Up or Page Down to change months, and Enter or Space to select.</p>
+          <div className="schedule-date-grid" role="group" aria-describedby="schedule-keyboard-help" aria-label={`Dates in ${format(visibleMonth, 'MMMM yyyy')}`}>
+            {days.map(day => {
+              const key = isoDate(day);
+              const past = key < todayKey;
+              const roles = ROLES.filter(role => dates[role.key] === key);
+              const selected = dates[activeRole] === key;
+              const inRange = duration !== null && key >= dates.setupDate && key <= dates.eventDate;
+              const availability = availabilityFor(day);
+              return <button key={key} type="button" data-date={key} data-outside={!isSameMonth(day, visibleMonth)} data-range={inRange} data-marker={roles.find(role => role.key === activeRole)?.kind || roles[0]?.kind} className="schedule-date" disabled={past} tabIndex={!past && key === tabbableDate ? 0 : -1} aria-pressed={selected} aria-current={key === todayKey ? 'date' : undefined} aria-label={`${format(day, 'EEEE, d MMMM yyyy')}${roles.length ? `, ${roles.map(role => role.label).join(', ')}` : ''}${past ? ', past date' : `, illustrative: ${AVAILABILITY[availability]}`}`} onKeyDown={event => onDateKey(event, day)} onFocus={() => setFocusedDate(key)} onClick={() => selectDay(day)}>
+                <span className="schedule-date-number">{format(day, 'd')}</span>
+                <span className="schedule-date-markers" aria-hidden="true">{roles.map(role => <span key={role.key} data-kind={role.kind} title={role.label}>{role.marker}</span>)}</span>
+                {!past && <i className="schedule-availability-dot" data-demand={availability} aria-hidden="true" />}
+              </button>;
+            })}
+          </div>
+          <div className="schedule-range-legend"><span><i className="schedule-range-swatch" /> Setup to event</span><span><i className="schedule-marker-swatch" data-kind="payment" /> Payment checkpoint</span><span><i className="schedule-marker-swatch" data-kind="event" /> Event day</span></div>
+          <div className="schedule-availability-note"><Info size={19} aria-hidden="true" /><div><strong>Illustrative availability only</strong><p>Sample demand indicators do not use vendor availability data or reserve a date. Confirm availability directly with vendors.</p><div className="schedule-demand-legend">{Object.entries(AVAILABILITY).map(([key, label]) => <span key={key}><i className="schedule-availability-dot" data-demand={key} />{label}</span>)}</div></div></div>
+          <div className="schedule-setup-controls">
+            <div><h3>Setup access</h3><p>Plan when vendors can begin preparing your event.</p></div>
+            <Input id="schedule-setup-time" label="Setup start time" type="time" value={setupTime} required onChange={event => onSetupTimeChange(event.target.value)} error={!validTime(setupTime) ? 'Choose a start time.' : undefined} />
+          </div>
+        </section>
+        <section className="schedule-card schedule-timeline" aria-labelledby="schedule-timeline-title">
+          <div className="schedule-section-heading"><div><h2 id="schedule-timeline-title">Your event timeline</h2><p>Follow each checkpoint from planning through completion.</p></div><Clock3 size={25} aria-hidden="true" /></div>
+          {allDatesSet ? <MilestoneList dates={dates} setupTime={setupTime} onChoose={chooseRole} /> : <p className="schedule-empty">Choose all five dates to see your timeline.</p>}
+          <div className="schedule-scheduler-heading"><div><h3>Illustrative service schedules</h3><p>Sample setup and service activities update with your dates. Vendor assignments and times require confirmation.</p></div><span className="schedule-sample-badge">Sample schedule</span></div>
+          {allDatesSet && validTime(setupTime) ? <BryntumEventTimeline dates={dates} setupTime={setupTime} /> : <p className="schedule-empty">Complete your dates and setup time to preview the service schedule.</p>}
+        </section>
+      </div>
+      <aside className="schedule-summary" aria-label="Scheduling summary">
+        <div className="schedule-summary-heading"><span className="schedule-kicker">Your schedule</span><h2>{occasion}</h2><p><MapPin size={14} aria-hidden="true" /> {config.city} <span>·</span> <Users size={14} aria-hidden="true" /> {config.guestCount} guests</p></div>
+        <div className="schedule-summary-details" id="schedule-summary-details" data-expanded={expanded}>
+          <p className="schedule-mobile-context"><MapPin size={14} aria-hidden="true" /> {config.city} <span> / </span><Users size={14} aria-hidden="true" /> {config.guestCount} guests</p>
+          <div className="schedule-summary-date"><CalendarDays size={24} aria-hidden="true" /><div><small>Event day</small><strong>{displayDate(dates.eventDate)}</strong><span>1 event day{duration !== null ? ` · ${duration} ${duration === 1 ? 'day' : 'days'} incl. setup` : ''}</span></div></div>
+          <dl className="schedule-summary-list"><div><dt>Setup</dt><dd>{displayDate(dates.setupDate, 'd MMM yyyy')}{validTime(setupTime) && <small>{setupTime}</small>}</dd></div><div><dt>Deposit <b>30%</b></dt><dd>{displayDate(dates.depositDate, 'd MMM yyyy')}</dd></div><div><dt>Midway audit <b>40%</b></dt><dd>{displayDate(dates.auditDate, 'd MMM yyyy')}</dd></div><div><dt>Final release <b>30%</b></dt><dd>{displayDate(dates.releaseDate, 'd MMM yyyy')}</dd></div></dl>
+          <p className="schedule-summary-note">{config.services.length} service {config.services.length === 1 ? 'category' : 'categories'} selected. Payment milestones are estimates.</p>
+          {allDatesSet && dates.setupDate === dates.eventDate && <p className="schedule-summary-note">Setup and event share a date. Confirm sufficient preparation time with the venue.</p>}
         </div>
-        <div className="calendar-icon-wrap"><CalendarDays size={19} /></div>
-      </div>
-
-      <div className="role-selector">
-        {ROLES.map(role => <button
-          key={role.key}
-          type="button"
-          onClick={() => setActiveRole(role.key)}
-          className={`role-chip ${activeRole === role.key ? 'active' : ''}`}
-          aria-pressed={activeRole === role.key}
-        >
-          <span>{role.label}</span>
-          <small>{dates[role.key] ? format(safeDate(dates[role.key]), 'MMM d') : 'Choose'}</small>
-        </button>)}
-      </div>
-
-      <div className="calendar-topline">
-        <div className="month-label">{format(visibleMonth, 'MMMM yyyy')}</div>
-        <div className="calendar-arrows">
-          <button type="button" onClick={() => setVisibleMonth(current => addMonths(current, -1))} aria-label="Previous month"><ChevronLeft size={17} /></button>
-          <button type="button" onClick={() => setVisibleMonth(current => addMonths(current, 1))} aria-label="Next month"><ChevronRight size={17} /></button>
+        {issues.length > 0 && <div className="schedule-conflicts" role="alert"><Info size={17} aria-hidden="true" /><div><strong>Review your schedule</strong><ul>{issues.map(issue => <li key={issue}>{issue}</li>)}</ul></div></div>}
+        <div className="schedule-summary-actions">
+          <button type="button" className="schedule-mobile-toggle" aria-expanded={expanded} aria-controls="schedule-summary-details" onClick={() => setExpanded(value => !value)}><strong>{displayDate(dates.eventDate, 'd MMM yyyy')}</strong><small>{occasion} · {duration !== null ? `${duration}d incl. setup` : 'Review dates'} <ChevronDown size={14} aria-hidden="true" /></small></button>
+          <div className="schedule-action-buttons"><Button variant="secondary" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" /> Back</Button><Button disabled={issues.length > 0} busy={loading} onClick={onContinue}>{loading ? 'Loading…' : 'Continue'} <ArrowRight size={17} aria-hidden="true" /></Button></div>
+          <p>Next: Vendor circle</p>
         </div>
-      </div>
-
-      <div className="calendar-grid">
-        {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map(day => <div key={day} className="calendar-weekday">{day}</div>)}
-        {days.map(day => {
-          const dayKey = isoDate(day);
-          const inMonth = isSameMonth(day, visibleMonth);
-          const past = isBefore(startOfDay(day), today);
-          const roles = ROLES.filter(role => dates[role.key] === dayKey);
-          const active = dates[activeRole] === dayKey;
-
-          // These dots are only visual hints. They never affect clickability.
-          const availability = day.getDay() === 0 || day.getDay() === 6
-            ? 'tight'
-            : day.getDate() % 4 === 0 ? 'limited' : 'open';
-
-          return <button
-            key={dayKey}
-            type="button"
-            disabled={past}
-            onClick={() => selectDay(day)}
-            className={`calendar-day ${!inMonth ? 'outside' : ''} ${active ? 'selected' : ''} ${roles.length ? 'has-date' : ''} ${past ? 'past' : ''}`}
-            title={`Illustrative vendor availability: ${availability}. Click to select this date.`}
-            aria-label={`${format(day, 'EEEE, d MMMM yyyy')}${past ? ', past date disabled' : ', selectable'}`}
-          >
-            <span>{format(day, 'd')}</span>
-            {!past && <i className={`availability-dot ${availability}`} />}
-            {roles.length > 0 && <b className="date-markers">{roles.length}</b>}
-          </button>;
-        })}
-      </div>
-
-      <div className="calendar-legend">
-        <span><i className="availability-dot open" /> Good availability</span>
-        <span><i className="availability-dot limited" /> Limited</span>
-        <span><i className="availability-dot tight" /> High demand</span>
-      </div>
-
-      <div className="setup-time-row">
-        <div><Clock3 size={15} /><span>Setup access begins</span></div>
-        <input type="time" value={setupTime} onChange={event => onSetupTimeChange(event.target.value)} />
-      </div>
-    </section>
-
-    <aside className="panel timeline-panel">
-      <div className="panel-heading">
-        <div>
-          <span className="eyebrow">YOUR EVENT RUN OF SHOW</span>
-          <h3 className="serif-heading">A considered timeline.</h3>
-          <p className="muted-copy">Milestone dates update as you make selections.</p>
-        </div>
-        <span className="quiet-badge"><Sparkles size={12} /> Live preview</span>
-      </div>
-
-      <div className="date-summary-grid">
-        {ROLES.map((role, index) => <button
-          key={role.key}
-          type="button"
-          className={`date-summary ${activeRole === role.key ? 'focused' : ''}`}
-          onClick={() => setActiveRole(role.key)}
-        >
-          <span className="summary-step">0{index + 1}</span>
-          <span className="summary-title">{role.label}</span>
-          <strong>{dates[role.key] ? format(safeDate(dates[role.key]), 'dd MMM yyyy') : 'Not set'}</strong>
-        </button>)}
-      </div>
-
-      <div className="timeline-caption"><span>LIVE VENDOR SCHEDULE</span><span>BRYNTUM RESOURCE TIMELINE</span></div>
-      <BryntumEventTimeline dates={dates} setupTime={setupTime} />
-
-      <div className="calendar-trust-note">
-        <LockKeyhole size={13} />
-        <span>Availability dots are illustrative only. They do not reserve a vendor or block a date. Vendor availability must be confirmed directly.</span>
-      </div>
-    </aside>
+      </aside>
+    </div>
   </div>;
 }

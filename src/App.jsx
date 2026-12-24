@@ -136,14 +136,6 @@ function Heading({ eyebrow, title, detail, aside }) {
   </div>;
 }
 
-function Footer({ back, next, nextText, disabled = false, note }) {
-  return <div className="stage-footer">
-    <button type="button" className="text-button" onClick={back}><ArrowLeft size={15} /> Back</button>
-    {note && <span className="footer-note">{note}</span>}
-    <button type="button" className="button button-dark" onClick={next} disabled={disabled}>{nextText} <ArrowRight size={16} /></button>
-  </div>;
-}
-
 function VendorAvatar({ vendor, className = 'vendor-image' }) {
   const [failed, setFailed] = useState(!vendor.image);
   if (failed) return <span className={className + ' avatar-fallback'} aria-label={vendor.name + ' initials'}>{initials(vendor.name)}</span>;
@@ -562,8 +554,8 @@ export default function App() {
   const total = chosen.reduce((amount, vendor) => amount + getPrice(vendor), 0);
   const initialDeposit = Math.round(total * .3);
 
-  return <div className={'app-shell' + (step === 0 ? ' composer-shell' : '')}>
-    <header className="app-header"><Brand /><div className="header-meta"><span className="header-dot" /><Sparkles size={13} /> AUTONOMOUS EVENT COMMERCE <i>·</i> SUPABASE MARKETPLACE</div>{step === 0 ? <nav className="composer-header-links" aria-label="Account navigation"><a href="/vendor">For vendors</a><a href="/customer/login">{customer ? 'Account' : 'Sign in'}</a></nav> : <a className="header-trust" href="/customer/login">{customer ? 'Customer account' : 'Customer sign in'}</a>}</header>
+  return <div className={'app-shell' + (step <= 1 ? ' composer-shell' : '')}>
+    <header className="app-header"><Brand /><div className="header-meta"><span className="header-dot" /><Sparkles size={13} /> AUTONOMOUS EVENT COMMERCE <i>·</i> SUPABASE MARKETPLACE</div>{step <= 1 ? <nav className="composer-header-links" aria-label="Account navigation"><a href="/vendor">For vendors</a><a href="/customer/login">{customer ? 'Account' : 'Sign in'}</a></nav> : <a className="header-trust" href="/customer/login">{customer ? 'Customer account' : 'Customer sign in'}</a>}</header>
     <Progress step={step} onStep={go} />
     <main className="app-main">
       <AnimatePresence mode="wait" initial={false}>
@@ -575,8 +567,8 @@ export default function App() {
           exit={prefersReducedMotion ? undefined : { opacity: 0, y: -14, scale: .995, filter: 'blur(3px)' }}
           transition={{ duration: prefersReducedMotion ? 0 : .42, ease: [0.22, 1, 0.36, 1] }}
         >
-          {step === 0 && <EventComposer icons={ICONS} config={config} setConfig={setConfig} next={() => { setDates(initialDates()); go(1); }} />}
-          {step === 1 && <div className="stage-body"><Heading eyebrow="EVENT CALENDAR · SETUP & PAYMENT MILESTONES" title="Choose the moments." detail="Set the event day, vendor setup window and three clear payment checkpoints." /><CalendarPlanner dates={dates} onChange={setDates} setupTime={setupTime} onSetupTimeChange={setSetupTime} /><Footer back={() => go(0)} next={loadVendors} nextText="Browse curated vendors" note="Availability indicators are illustrative demo signals." /></div>}
+          {step === 0 && <EventComposer icons={ICONS} config={config} setConfig={setConfig} next={() => go(1)} />}
+          {step === 1 && <CalendarPlanner dates={dates} onChange={setDates} setupTime={setupTime} onSetupTimeChange={setSetupTime} config={config} onBack={() => go(0)} onContinue={loadVendors} loading={marketplaceLoading} />}
           {step === 2 && <Marketplace vendors={vendors} selected={selected} onSelect={updateSelection} config={config} onBack={() => go(1)} onContinue={startNegotiation} marketplaceMessage={marketplaceMessage} marketplaceLoading={marketplaceLoading} />}
           {step === 3 && <NegotiationStage vendors={chosen} round={round} busy={busy} target={target} setTarget={setTarget} onTargetNegotiate={() => runNegotiation(false)} onHarder={() => runNegotiation(true)} onBack={() => go(2)} onContinue={() => go(4)} aiSummary={negotiationSummary} aiError={negotiationError} customer={customer} />}
           {step === 4 && <LedgerStage vendors={chosen} dates={dates} status={status} onBack={() => go(3)} onCancelVendor={cancelVendor} cancelNotice={cancelNotice} onSendEnquiries={sendEnquiries} requestReference={requestReference} requestMessage={requestMessage} requestBusy={requestBusy} customer={customer} />}
