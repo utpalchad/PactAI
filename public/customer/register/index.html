@@ -1,1 +1,1 @@
-<!doctype html><meta charset="utf-8"><script>location.replace('/?customer=register' + location.hash)</script>
+<!doctype html><meta charset="utf-8"><script>const query = new URLSearchParams(location.search); query.set('customer', 'register'); location.replace('/?' + query + location.hash)</script>

@@ -7,6 +7,7 @@ import {
   Shirt, Sparkles, Star, Truck, Utensils, Wallet, Brush, X, Send
 } from 'lucide-react';
 import CalendarPlanner from './components/CalendarPlanner.jsx';
+import EventComposer from './components/EventComposer.jsx';
 import BudgetGrid from './components/BudgetGrid.jsx';
 import { EVENT_TYPES, SERVICE_META, formatMoney } from './data/catalog.js';
 import { supabase } from './lib/supabase.js';
@@ -113,7 +114,7 @@ function parseTarget(value, listedTotal) {
 }
 
 function Brand() {
-  return <div className="brand-lockup"><span className="brand-monogram">p.</span><span className="brand-name">pact<span>ai</span></span><span className="brand-rule" /><span className="brand-note">EVENT PROTOCOL</span></div>;
+  return <a className="brand-lockup" href="/" aria-label="PactAI home"><span className="brand-monogram">p.</span><span className="brand-name">pact<span>ai</span></span><span className="brand-rule" /><span className="brand-note">EVENT PROTOCOL</span></a>;
 }
 
 function Progress({ step, onStep }) {
@@ -121,7 +122,7 @@ function Progress({ step, onStep }) {
     <div className="progress-line"><span style={{ width: (step / 4 * 100) + '%' }} /></div>
     {LABELS.map((label, index) => <button type="button" key={label}
       className={'progress-step ' + (index === step ? 'current ' : '') + (index < step ? 'complete' : '')}
-      disabled={index > step} onClick={() => index < step && onStep(index)}>
+      aria-current={index === step ? 'step' : undefined} disabled={index > step} onClick={() => index < step && onStep(index)}>
       <span className="progress-index">{index < step ? <Check size={12} /> : String(index + 1).padStart(2, '0')}</span>
       <span className="progress-label">{label}</span>
     </button>)}
@@ -148,104 +149,6 @@ function VendorAvatar({ vendor, className = 'vendor-image' }) {
   if (failed) return <span className={className + ' avatar-fallback'} aria-label={vendor.name + ' initials'}>{initials(vendor.name)}</span>;
   return <img className={className} src={vendor.image} alt={vendor.name} loading="lazy"
     onError={() => setFailed(true)} />;
-}
-
-function ImageMosaic({ eventType, tier }) {
-  const pictures = eventType === 'corporate'
-    ? ['photo-1511795409834-ef04bbd61622', 'photo-1517457373958-b7bdd4587205', 'photo-1519167758481-83f550bb49b3']
-    : ['photo-1519741497674-611481863552', 'photo-1464366400600-7168b8af9bc3', 'photo-1519225421980-715cb0215aed'];
-  const image = (id, width = 800) => 'https://images.unsplash.com/' + id + '?auto=format&fit=crop&w=' + width + '&q=85';
-  return <div className="image-mosaic">
-    <div className="mosaic-hero"><img src={image(pictures[0], 950)} alt="An elegant event venue" /></div>
-    <div className="mosaic-secondary mosaic-one"><img src={image(pictures[1], 580)} alt="Event table styling" /></div>
-    <div className="mosaic-secondary mosaic-two"><img src={image(pictures[2], 580)} alt="Floral event details" /></div>
-    <div className="bundle-badge"><Sparkles size={14} /><span><small>YOUR BUNDLE TIER</small><strong>{tier}</strong></span></div>
-    <div className="mosaic-floating-note"><span className="floating-note-top"><Sparkles size={12} /> THE PACTAI TOUCH</span><strong>Every detail, in rhythm.</strong><small>One brief. A better way to gather.</small></div>
-    <span className="mosaic-caption">A GOOD GATHERING, BEAUTIFULLY ORCHESTRATED</span>
-  </div>;
-}
-
-
-/* Reusable photo tile with a safe, local visual fallback for broken image URLs. */
-function SelectionPhoto({ src, alt, className = '' }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const fallback = 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1000&q=85';
-  return <div className={'selection-photo-frame ' + className}>
-    {imageFailed
-      ? <div className="selection-photo-fallback"><Sparkles size={18} /><span>{alt}</span></div>
-      : <img src={src || fallback} alt={alt} loading="lazy" onError={() => setImageFailed(true)} />}
-    <span className="selection-photo-caption">{alt}</span>
-  </div>;
-}
-
-function OccasionStage({ config, setConfig, next }) {
-  const tier = config.services.length >= 3 ? 'Mega-bundle' : config.services.length === 2 ? 'Bundle bargain' : 'Standard';
-  const toggle = (service) => setConfig(current => ({
-    ...current,
-    services: current.services.includes(service) ? current.services.filter(item => item !== service) : [...current.services, service]
-  }));
-  return <div className="occasion-layout stage-body">
-    <section className="occasion-form">
-      <div className="overline"><span /> AUTONOMOUS EVENT NEGOTIATION</div>
-      <h1 className="hero-title">Moments that move people.<em>Orchestrated by autonomous AI.</em></h1>
-      <p className="hero-lede">One brief. A circle of exceptional vendors. A smarter way to bring every detail together.</p>
-      <div className="hero-scroll-cue"><span className="hero-scroll-line" /><span>SCROLL TO COMPOSE YOUR MOMENT</span><span className="hero-scroll-count">01 — 05</span></div>
-      <div className="section-label"><b>01</b><strong>What are we gathering for?</strong><small>CHOOSE AN OCCASION</small></div>
-      {['Wedding & ceremonies', 'Family & social', 'Corporate & professional'].map((group, groupIndex) => <section className="occasion-group" key={group}>
-        <div className="occasion-group-heading"><span>0{groupIndex + 1}</span><strong>{group}</strong><small>{EVENT_TYPES.filter(event => event.group === group).length} OCCASION TYPES</small></div>
-        <div className="occasion-cards">
-          {EVENT_TYPES.filter(event => event.group === group).map(event => <div className="occasion-choice" key={event.id}>
-            <motion.button
-              type="button"
-              className={'occasion-card ' + (config.eventType === event.id ? 'selected' : '')}
-              aria-pressed={config.eventType === event.id}
-              whileHover={{ y: -3 }}
-              whileTap={{ scale: .985 }}
-              onClick={() => setConfig(current => ({ ...current, eventType: event.id }))}
-            >
-              <span className="occasion-choice-title"><span className="occasion-choice-icon">{event.icon}</span><strong>{event.label}</strong>
-                {config.eventType === event.id && <span className="card-check"><Check size={12} /></span>}
-              </span>
-              <small>{event.detail}</small>
-            </motion.button>
-            {/* Each occasion photo sits directly below its own selection button. */}
-            <SelectionPhoto src={event.photo} alt={event.label} className="occasion-choice-image" />
-          </div>)}
-        </div>
-      </section>)}
-      <div className="section-label"><b>02</b><strong>Build your service circle</strong><small>SELECT EVERYTHING YOU NEED</small></div>
-      <div className="service-grid">
-        {Object.entries(SERVICE_META).map(([key, meta]) => {
-          const Icon = ICONS[key] || Sparkles;
-          const active = config.services.includes(key);
-          return <div className="service-choice" key={key}>
-            <motion.button
-              type="button"
-              className={'service-chip ' + (active ? 'selected' : '')}
-              onClick={() => toggle(key)}
-              aria-pressed={active}
-              whileHover={{ y: -3 }}
-              whileTap={{ scale: .985 }}
-            >
-              <span className="service-chip-icon"><Icon size={18} /></span>
-              <span className="service-chip-copy"><strong>{meta.label}</strong><small>{meta.short}</small></span>
-              <span className="chip-check">{active ? <Check size={13} /> : <Plus size={13} />}</span>
-            </motion.button>
-            {/* Service-specific photo is paired beneath its corresponding chip. */}
-            <SelectionPhoto src={meta.photo} alt={meta.label} className="service-choice-image" />
-          </div>;
-        })}
-      </div>
-      <div className="brief-grid">
-        <label className="field"><span>GUEST COUNT</span><input type="number" min="1" max="5000" value={config.guestCount} onChange={e => setConfig(current => ({ ...current, guestCount: e.target.value }))} /></label>
-        <label className="field"><span>CITY</span><div className="input-icon"><MapPin size={14} /><input value={config.city} onChange={e => setConfig(current => ({ ...current, city: e.target.value }))} /></div></label>
-        <label className="field field-wide"><span>YOUR VISION</span><input value={config.vision} onChange={e => setConfig(current => ({ ...current, vision: e.target.value }))} placeholder="A candlelit garden celebration with thoughtful details…" /></label>
-        <label className="field"><span>MAXIMUM TARGET BUDGET · INR</span><div className="input-icon"><b>₹</b><input type="number" min="100" value={config.budget} onChange={e => setConfig(current => ({ ...current, budget: e.target.value }))} /></div></label>
-      </div>
-      <div className="occasion-actions"><span className="fine-print">Bundle tier updates as your service circle grows.</span><button type="button" className="button button-dark" disabled={!config.services.length || !Number(config.guestCount) || !config.city.trim()} onClick={next}>Select dates <ArrowRight size={16} /></button></div>
-    </section>
-    <aside className="occasion-art"><ImageMosaic eventType={config.eventType} tier={tier} /><div className="art-footnote"><span>01 / 05</span><span>PLAN WITH INTENTION</span></div></aside>
-  </div>;
 }
 
 function Marketplace({ vendors, selected, onSelect, config, onBack, onContinue, marketplaceMessage, marketplaceLoading }) {
@@ -659,8 +562,8 @@ export default function App() {
   const total = chosen.reduce((amount, vendor) => amount + getPrice(vendor), 0);
   const initialDeposit = Math.round(total * .3);
 
-  return <div className="app-shell">
-    <header className="app-header"><Brand /><div className="header-meta"><span className="header-dot" /><Sparkles size={13} /> AUTONOMOUS EVENT COMMERCE <i>·</i> SUPABASE MARKETPLACE</div><a className="header-trust" href="/customer/login">{customer ? 'Customer account' : 'Customer sign in'}</a></header>
+  return <div className={'app-shell' + (step === 0 ? ' composer-shell' : '')}>
+    <header className="app-header"><Brand /><div className="header-meta"><span className="header-dot" /><Sparkles size={13} /> AUTONOMOUS EVENT COMMERCE <i>·</i> SUPABASE MARKETPLACE</div>{step === 0 ? <nav className="composer-header-links" aria-label="Account navigation"><a href="/vendor">For vendors</a><a href="/customer/login">{customer ? 'Account' : 'Sign in'}</a></nav> : <a className="header-trust" href="/customer/login">{customer ? 'Customer account' : 'Customer sign in'}</a>}</header>
     <Progress step={step} onStep={go} />
     <main className="app-main">
       <AnimatePresence mode="wait" initial={false}>
@@ -672,7 +575,7 @@ export default function App() {
           exit={prefersReducedMotion ? undefined : { opacity: 0, y: -14, scale: .995, filter: 'blur(3px)' }}
           transition={{ duration: prefersReducedMotion ? 0 : .42, ease: [0.22, 1, 0.36, 1] }}
         >
-          {step === 0 && <OccasionStage config={config} setConfig={setConfig} next={() => { setDates(initialDates()); go(1); }} />}
+          {step === 0 && <EventComposer icons={ICONS} config={config} setConfig={setConfig} next={() => { setDates(initialDates()); go(1); }} />}
           {step === 1 && <div className="stage-body"><Heading eyebrow="EVENT CALENDAR · SETUP & PAYMENT MILESTONES" title="Choose the moments." detail="Set the event day, vendor setup window and three clear payment checkpoints." /><CalendarPlanner dates={dates} onChange={setDates} setupTime={setupTime} onSetupTimeChange={setSetupTime} /><Footer back={() => go(0)} next={loadVendors} nextText="Browse curated vendors" note="Availability indicators are illustrative demo signals." /></div>}
           {step === 2 && <Marketplace vendors={vendors} selected={selected} onSelect={updateSelection} config={config} onBack={() => go(1)} onContinue={startNegotiation} marketplaceMessage={marketplaceMessage} marketplaceLoading={marketplaceLoading} />}
           {step === 3 && <NegotiationStage vendors={chosen} round={round} busy={busy} target={target} setTarget={setTarget} onTargetNegotiate={() => runNegotiation(false)} onHarder={() => runNegotiation(true)} onBack={() => go(2)} onContinue={() => go(4)} aiSummary={negotiationSummary} aiError={negotiationError} customer={customer} />}

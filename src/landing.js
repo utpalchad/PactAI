@@ -22,7 +22,7 @@ function gallery(selector, key, entries) {
     const img = new Image()
     img.alt = ''
     img.loading = 'lazy'
-    img.src = 'https://images.unsplash.com/photo-' + photo + '?auto=format&fit=crop&w=780&q=82'
+    img.src = import.meta.env.BASE_URL + 'event-photos/photo-' + photo + '.jpg'
     const caption = document.createElement('span')
     caption.textContent = title
     link.append(img, caption)

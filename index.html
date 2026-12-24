@@ -7,7 +7,7 @@
     <meta name="description" content="Plan an event, explore vendors and prepare AI-assisted offers with PactAI." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <title>PactAI — Moments, negotiated beautifully.</title>
     <link rel="stylesheet" href="/src/landing.css">
   </head>
@@ -26,7 +26,7 @@
 </header>
 <main>
   <section class="hero">
-    <img fetchpriority="high" src="https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=2000&q=85" alt="">
+    <img fetchpriority="high" src="/event-photos/photo-1519225421980-715cb0215aed.jpg" alt="">
     <div class="wrap">
       <h1>Plan the day.<br><em>Love the details.</em></h1>
       <p>Find event professionals, compare prices and shape your first offer with AI.</p>
@@ -73,7 +73,7 @@
     <details><summary>Does PactAI protect my payment?</summary><p>The ledger is a planning preview. PactAI does not collect funds, hold escrow or guarantee refunds. Confirm availability, payment terms and cancellation policies with each vendor before paying.</p></details>
   </section>
   <section class="wrap block split partners">
-    <img loading="lazy" alt="Tables prepared for an event" src="https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=1000&q=85">
+    <img loading="lazy" alt="Tables prepared for an event" src="/event-photos/photo-1519167758481-83f550bb49b3.jpg">
     <div><h2>Bring your craft<br>to the occasion.</h2><p>Create a shop, publish your services and set a private minimum price for proposals.</p>
     <a href="/vendor/register" class="pa-button pa-primary">Join as a vendor ↗</a></div>
   </section>
@@ -89,7 +89,13 @@
       const query = new URLSearchParams(location.search)
       const customer = query.get('customer')
       if (['login','register','forgot-password'].includes(customer)) {
-        history.replaceState({}, '', '/customer/' + customer + location.hash)
+        query.delete('customer')
+        history.replaceState({}, '', '/customer/' + customer + (query.size ? '?' + query : '') + location.hash)
+      }
+      if (location.pathname.startsWith('/customer/') && new URLSearchParams(location.hash.slice(1)).get('type') === 'recovery') {
+        const recoveryQuery = new URLSearchParams(location.search)
+        recoveryQuery.set('recovery', '1')
+        history.replaceState({}, '', location.pathname + '?' + recoveryQuery + location.hash)
       }
       const home = location.pathname === (import.meta.env?.BASE_URL || '/') && !query.has('plan') && !query.has('vendor') && !query.has('code') && !location.hash.includes('access_token=')
       if (home) {
